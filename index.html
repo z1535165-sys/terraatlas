@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111a20">
+<title>TerraAtlas — World Cartography Explorer</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#192630;--panel2:#22343e;--line:#344852;--muted:#a9bac1;--accent:#78c5b6;--text:#f1f5f4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,select{font:inherit}button{color:inherit;cursor:pointer}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 15px;border-bottom:1px solid var(--line);background:#121e26}
+.brand{font-size:19px;font-weight:800;letter-spacing:1.2px}.brand span{color:var(--accent)}.sub{font-size:9px;color:var(--muted);letter-spacing:1.5px;margin-top:2px}
+.status{font-size:10px;color:#a8e0cb;background:#203d37;padding:6px 9px;border-radius:20px}
+main{max-width:900px;margin:auto;padding:10px 10px 90px}
+.map-wrap{position:relative;height:min(56vh,510px);min-height:330px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#a6b29f}
+#map{height:100%;width:100%;background:#a6b29f}
+.map-top{position:absolute;z-index:500;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none}
+.pill{pointer-events:auto;background:#111e26eF;border:1px solid #53656c;border-radius:8px;padding:7px 9px;font-size:10px;box-shadow:0 2px 8px #0004}
+.map-bottom{position:absolute;z-index:500;bottom:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.map-bottom>*{pointer-events:auto}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}
+.tab,.btn{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:10px 5px;text-align:center;font-size:12px}
+.tab.active,.btn.primary{background:#28534f;border-color:#68aa9e}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:13px;margin:10px 0}
+.panel h2{font-size:14px;margin:0 0 11px}.muted{color:var(--muted)}.tiny{font-size:11px;color:var(--muted);line-height:1.45}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.layer{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid #2c3d46}.layer:last-child{border:0}
+.layer input{accent-color:var(--accent);width:18px;height:18px}.layer label{flex:1}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+input[type=text],select{width:100%;background:#101b22;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px}
+.btn{padding:10px 12px}.btn.small{font-size:11px;padding:8px}.btn:active,.tab:active{transform:scale(.98)}
+.bottomnav{position:fixed;z-index:1000;bottom:0;left:0;right:0;background:#111c24f5;border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,1fr);gap:4px;backdrop-filter:blur(12px)}
+.bottomnav button{border:0;background:transparent;color:var(--muted);font-size:10px;padding:5px 0}.bottomnav button strong{display:block;font-size:17px;margin-bottom:3px}.bottomnav button.active{color:var(--accent)}
+.hidden{display:none!important}.notice{background:#263b42;border-left:3px solid var(--accent);padding:9px 10px;border-radius:6px;font-size:11px;line-height:1.45;color:#d9e7e5}
+#fileInput{display:none}.leaflet-control-attribution{font-size:9px!important}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#192630;color:#f1f5f4}
+@media(min-width:700px){main{padding-top:18px}.map-wrap{height:510px}.tabs{max-width:620px;margin:12px auto}.panel{padding:16px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">TERRA<span>ATLAS</span></div><div class="sub">WORLD CARTOGRAPHY EXPLORER</div></div><div class="status">● FIRST BUILD · 0.1</div></header>
+<main>
+<div class="row" style="padding:3px 2px 9px"><div class="tiny">WORLD VIEW · <span id="coords">координаты не определены</span></div><div class="tiny" id="scale">МАСШТАБ: —</div></div>
+<div class="map-wrap"><div id="map"></div><div class="map-top"><div class="pill" id="mapLabel">СОВРЕМЕННАЯ КАРТА</div><div class="pill">N ↑</div></div><div class="map-bottom"><div class="pill" id="gpsState">GPS не активен</div><button class="btn small" id="locate">⌖ Моё положение</button></div></div>
+<nav class="tabs" aria-label="Разделы">
+<button class="tab active" data-tab="maps">▧ Карты</button><button class="tab" data-tab="layers">▤ Слои</button><button class="tab" data-tab="history">◷ История</button><button class="tab" data-tab="trails">♧ Тропы</button><button class="tab" data-tab="tools">⌖ Инструменты</button>
+</nav>
+<section class="panel" id="maps">
+<h2>Картографическая подложка</h2>
+<div class="grid2">
+<button class="btn primary" data-base="osm">Современная</button><button class="btn" data-base="topo">Топографическая</button>
+<button class="btn" data-base="sat">Спутниковая</button><button class="btn" data-base="historic">Историческая · демо</button>
+</div>
+<p class="tiny" id="baseInfo">Современная базовая карта OpenStreetMap.</p>
+</section>
+<section class="panel hidden" id="layers">
+<h2>Тематические слои</h2>
+<div class="layer"><input type="checkbox" id="trailLayer" checked><label for="trailLayer">Пешеходные тропы и маршруты</label></div>
+<div class="layer"><input type="checkbox" id="cycleLayer"><label for="cycleLayer">Велосипедные маршруты</label></div>
+<div class="layer"><input type="checkbox" id="historicLayer"><label for="historicLayer">Исторические объекты · демо</label></div>
+<div class="layer"><input type="checkbox" id="wikimapiaLayer"><label for="wikimapiaLayer">Wikimapia · подключение API позже</label></div>
+<div class="layer"><input type="checkbox" id="cadastreLayer"><label for="cadastreLayer">Кадастровые данные · источник по стране</label></div>
+<div class="row" style="margin-top:12px"><label for="opacity">Прозрачность тематического слоя</label><b id="opacityValue">75%</b></div>
+<input type="range" id="opacity" min="0" max="100" value="75">
+<p class="tiny">Включение пунктов управляет слоями прототипа. Реальные исторические, кадастровые и Wikimapia-данные подключаются после выбора разрешённых источников и API.</p>
+</section>
+<section class="panel hidden" id="history">
+<h2>Исторический атлас</h2>
+<div class="row"><label for="year">Год карты</label><strong id="yearValue">1940</strong></div>
+<input type="range" id="year" min="1500" max="2026" value="1940">
+<div class="row tiny"><span>1500</span><span>1800</span><span>1900</span><span>2026</span></div>
+<div style="height:10px"></div>
+<div class="grid2"><button class="btn" data-era="1800">XIX век</button><button class="btn" data-era="1914">1914</button><button class="btn" data-era="1940">1940-е</button><button class="btn" data-era="1980">1980-е</button></div>
+<p class="notice" style="margin-top:11px">Шкала задаёт год для поиска архивной карты. Исторический растр пока не загружается автоматически: для корректного наложения нужны геопривязанные архивные данные.</p>
+</section>
+<section class="panel hidden" id="trails">
+<h2>Тропы и маршруты</h2>
+<div class="layer"><input type="checkbox" id="hiking" checked><label for="hiking">Пешеходные тропы</label></div>
+<div class="layer"><input type="checkbox" id="horse"><label for="horse">Конные маршруты</label></div>
+<div class="layer"><input type="checkbox" id="mtb"><label for="mtb">Веломаршруты / MTB</label></div>
+<div class="layer"><input type="checkbox" id="historicRoad"><label for="historicRoad">Исторические дороги</label></div>
+<div class="layer"><input type="checkbox" id="longDistance"><label for="longDistance">Маршруты дальнего следования</label></div>
+<p class="tiny">В этой сборке отображается базовая карта. Источник маршрутов и фильтры будут подключены отдельно, с учётом лицензии данных.</p>
+</section>
+<section class="panel hidden" id="tools">
+<h2>Инструменты и мои данные</h2>
+<div class="grid2"><button class="btn" id="addMarker">＋ Добавить метку</button><button class="btn" id="exportGpx">⇩ Экспорт GPX</button><button class="btn" id="importData">⇧ Импорт GPX / GeoJSON</button><button class="btn" id="clearMarkers">Очистить метки</button></div>
+<input type="file" id="fileInput" accept=".gpx,.geojson,.json,application/gpx+xml,application/geo+json">
+<div class="tiny" id="toolMessage" style="margin-top:10px">Нажмите на карту, чтобы поставить точку, или импортируйте свой файл.</div>
+</section>
+<section class="panel">
+<div class="row"><h2 style="margin:0">Офлайн-карты</h2><span class="status">ПЛАНИРУЕТСЯ</span></div>
+<p class="tiny">Следующий этап: выбор области, загрузка разрешённых картографических пакетов и хранение на устройстве. Текущая версия требует интернет для базовой карты.</p>
+<button class="btn" style="width:100%" id="offlineInfo">Как будет работать офлайн-режим</button>
+</section>
+<section class="panel">
+<h2>Источники и достоверность</h2>
+<p class="tiny">Для каждого слоя TerraAtlas будет показывать поставщика, дату данных, масштаб, точность геопривязки и условия использования. Исторические и археологические объекты не являются разрешением на поиск или раскопки: необходимо учитывать местные ограничения и охранный статус.</p>
+</section>
+</main>
+<nav class="bottomnav"><button class="active" data-go="maps"><strong>⌖</strong>Карта</button><button data-go="layers"><strong>▤</strong>Слои</button><button data-go="history"><strong>◷</strong>История</button><button data-go="trails"><strong>♧</strong>Тропы</button><button data-go="tools"><strong>☷</strong>Ещё</button></nav>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(()=> {
+ if(!window.L){document.getElementById('map').innerHTML='<div style="padding:20px;color:#17252b">Не удалось загрузить картографический движок. Проверьте подключение к интернету.</div>';return;}
+ const map=L.map('map',{zoomControl:false,preferCanvas:true}).setView([52.37,4.90],12);
+ const base={
+  osm:L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}),
+  topo:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenTopoMap, © OpenStreetMap'}),
+  sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'})
+ };
+ let current=base.osm.addTo(map),markers=[],imported=[],gpsMarker=null;
+ const $=id=>document.getElementById(id);
+ function setBase(key,label){if(current)map.removeLayer(current);current=base[key]||base.osm;current.addTo(map);$('mapLabel').textContent=label;$('baseInfo').textContent=key==='sat'?'Спутниковая подложка Esri.':key==='topo'?'Топографическая подложка OpenTopoMap.':'Современная базовая карта OpenStreetMap.';}
+ document.querySelectorAll('[data-base]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-base]').forEach(x=>x.classList.toggle('primary',x===b));setBase(b.dataset.base,b.textContent.toUpperCase());});
+ function showTab(id){['maps','layers','history','trails','tools'].forEach(x=>$(x).classList.toggle('hidden',x!==id));document.querySelectorAll('[data-tab],[data-go]').forEach(x=>x.classList.toggle('active',(x.dataset.tab||x.dataset.go)===id));}
+ document.querySelectorAll('[data-tab],[data-go]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab||b.dataset.go));
+ $('year').oninput=e=>$('yearValue').textContent=e.target.value;
+ document.querySelectorAll('[data-era]').forEach(b=>b.onclick=()=>{$('year').value=b.dataset.era;$('yearValue').textContent=b.dataset.era;});
+ $('opacity').oninput=e=>$('opacityValue').textContent=e.target.value+'%';
+ $('locate').onclick=()=>{if(!navigator.geolocation){$('gpsState').textContent='GPS недоступен';return;}$('gpsState').textContent='Определяем положение…';navigator.geolocation.getCurrentPosition(p=>{let ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,15);if(gpsMarker)map.removeLayer(gpsMarker);gpsMarker=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#278eb2',fillOpacity:1}).addTo(map).bindPopup('Ваше положение');$('coords').textContent=ll.map(v=>v.toFixed(5)).join(', ');$('gpsState').textContent='GPS: точность ±'+Math.round(p.coords.accuracy)+' м';},e=>{$('gpsState').textContent='GPS: '+e.message;},{enableHighAccuracy:true,timeout:12000});};
+ function addMarker(ll){const m=L.marker(ll).addTo(map).bindPopup('Метка TerraAtlas');markers.push(m);$('toolMessage').textContent='Метки: '+markers.length+'. Координаты: '+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5);}
+ $('addMarker').onclick=()=>{$('toolMessage').textContent='Коснитесь нужного места на карте.';map.once('click',e=>addMarker(e.latlng));showTab('tools');};
+ map.on('click',e=>{if(!$('tools').classList.contains('hidden'))addMarker(e.latlng);});
+ $('clearMarkers').onclick=()=>{markers.forEach(m=>map.removeLayer(m));markers=[];$('toolMessage').textContent='Метки очищены.';};
+ $('exportGpx').onclick=()=>{const pts=markers.map(m=>{let p=m.getLatLng();return `<wpt lat="${p.lat}" lon="${p.lng}"><name>TerraAtlas marker</name></wpt>`}).join('');const xml=`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="TerraAtlas" xmlns="http://www.topografix.com/GPX/1/1">${pts}</gpx>`;download(xml,'terraatlas-markers.gpx','application/gpx+xml');};
+ $('importData').onclick=()=>$('fileInput').click();
+ $('fileInput').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let txt=await f.text();if(f.name.toLowerCase().endsWith('.gpx')){let xml=new DOMParser().parseFromString(txt,'text/xml');let coords=[...xml.querySelectorAll('wpt,trkpt,rtept')].map(n=>[+n.getAttribute('lat'),+n.getAttribute('lon')]).filter(p=>p.every(Number.isFinite));if(!coords.length)throw Error('В GPX не найдены координаты');let layer=L.polyline(coords,{color:'#c18de8',weight:4}).addTo(map);imported.push(layer);map.fitBounds(layer.getBounds());$('toolMessage').textContent='Импортирован GPX: '+coords.length+' точек.';}else{let data=JSON.parse(txt);let layer=L.geoJSON(data,{style:{color:'#c18de8',weight:3},pointToLayer:(f,ll)=>L.circleMarker(ll,{radius:6,color:'#fff',fillColor:'#a77bd0',fillOpacity:1})}).addTo(map);imported.push(layer);if(layer.getBounds().isValid())map.fitBounds(layer.getBounds());$('toolMessage').textContent='GeoJSON успешно импортирован.';}}catch(err){$('toolMessage').textContent='Ошибка импорта: '+err.message;}e.target.value='';};
+ function download(data,name,type){let u=URL.createObjectURL(new Blob([data],{type}));let a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+ $('offlineInfo').onclick=()=>alert('Офлайн-режим будет реализован через разрешённые для скачивания PMTiles/MBTiles и локальное хранилище. В этой первой версии карта загружается из интернета.');
+ map.on('zoomend',()=>$('scale').textContent='МАСШТАБ: z'+map.getZoom());
+})();
+</script>
+</body></html>
